@@ -25,6 +25,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Subject
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,8 +69,10 @@ fun PlayerScreen(
     ui: PlayerUiState,
     lyrics: LyricsResult,
     lightTheme: Boolean,
+    isFavorite: Boolean,
     onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -93,6 +99,19 @@ fun PlayerScreen(
                     contentDescription = "设置",
                     tint = colors.textSub,
                     modifier = Modifier.size(15.dp),
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "沏",
+                    style = QiType.brand.copy(fontSize = 19.sp, letterSpacing = 4.sp),
+                    color = colors.textMain,
+                )
+                Text(
+                    text = if (ui.isPlaying) "NOW PLAYING" else "LOCAL AUDIO",
+                    style = QiType.monoSmall,
+                    color = if (ui.isPlaying) colors.accent else colors.textSub,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
             }
             NeuToggle(checked = lightTheme, onCheckedChange = { onToggleTheme() })
@@ -127,7 +146,11 @@ fun PlayerScreen(
                 .padding(horizontal = 28.dp)
                 .padding(bottom = 22.dp),
         ) {
-            SongInfo(ui.current)
+            SongInfo(
+                song = ui.current,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+            )
 
             Spacer(Modifier.height(22.dp))
 
@@ -183,38 +206,64 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun SongInfo(song: Song?) {
+private fun SongInfo(
+    song: Song?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+) {
     val colors = QiTheme.colors
-    Column(
+    val haptic = LocalHapticFeedback.current
+
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(44.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = song?.displayTitle ?: "未在播放",
+                    style = QiType.songTitle,
+                    color = when {
+                        song == null -> colors.textSub
+                        song.isHiRes -> colors.gold
+                        else -> colors.textMain
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (song != null && song.isHiRes) {
+                    Spacer(Modifier.width(8.dp))
+                    HrBadge()
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = song?.displayTitle ?: "未在播放",
-                style = QiType.songTitle,
-                color = when {
-                    song == null -> colors.textSub
-                    song.isHiRes -> colors.gold
-                    else -> colors.textMain
-                },
+                text = song?.displayArtist ?: "从下方曲库选一首",
+                style = QiType.artist,
+                color = colors.textSub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
             )
-            if (song != null && song.isHiRes) {
-                Spacer(Modifier.width(8.dp))
-                HrBadge()
-            }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = song?.displayArtist ?: "从下方曲库选一首",
-            style = QiType.artist,
-            color = colors.textSub,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        NeuCircleButton(
+            size = 44.dp,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleFavorite()
+            },
+        ) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (isFavorite) "取消喜欢" else "加入喜欢",
+                tint = if (isFavorite) colors.accent else colors.textSub,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

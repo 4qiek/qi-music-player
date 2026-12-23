@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,14 +90,16 @@ fun LibraryPanel(
 ) {
     val colors = QiTheme.colors
     var drilldown by remember { mutableStateOf<Group?>(null) }
+    LaunchedEffect(tab) { drilldown = null }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .statusBarsPadding()
             .padding(horizontal = 22.dp),
     ) {
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(18.dp))
 
         // ---------------- 头部 ----------------
         Row(
@@ -117,7 +121,7 @@ fun LibraryPanel(
             }
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

@@ -31,11 +31,15 @@ class LibraryRepository(private val context: Context) {
 
     fun localLyricsFor(song: Song): String? {
         val base = song.title.substringBeforeLast('.').lowercase(Locale.ROOT)
-        return lrcByBaseName[base]
+        val folderMatch = lrcByBaseName[
+            "${song.folder.lowercase(Locale.ROOT)}\u0000$base"
+        ]
+        return folderMatch ?: lrcByBaseName[base]
     }
 
     suspend fun scan(treeUri: String? = null): List<Song> = withContext(Dispatchers.IO) {
         val result = LinkedHashMap<String, Song>()
+        lrcByBaseName.clear()
 
         runCatching { scanMediaStore() }
             .onFailure { Log.w(TAG, "MediaStore 扫描失败: ${it.message}") }
@@ -134,7 +138,10 @@ class LibraryRepository(private val context: Context) {
                 if (lower.endsWith(".lrc")) {
                     runCatching {
                         resolver.openInputStream(child.uri)?.bufferedReader()?.use { r ->
-                            lrcByBaseName[name.substringBeforeLast('.').lowercase(Locale.ROOT)] = r.readText()
+                            val base = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+                            val text = r.readText()
+                            lrcByBaseName[base] = text
+                            lrcByBaseName["${dir.name.orEmpty().lowercase(Locale.ROOT)}\u0000$base"] = text
                         }
                     }
                     continue

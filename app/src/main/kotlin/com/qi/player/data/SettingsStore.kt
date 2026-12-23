@@ -80,7 +80,10 @@ class SettingsStore(context: Context) {
     // ------------------------------------------------------------ 断点续播
 
     fun saveLastSession(songUri: String?, positionMs: Long) {
-        prefs.edit().putString(KEY_LAST_URI, songUri).putLong(KEY_LAST_POS, positionMs).apply()
+        prefs.edit()
+            .putString(KEY_LAST_URI, songUri)
+            .putLong(KEY_LAST_POS, positionMs)
+            .commit()
     }
 
     fun lastSession(): Pair<String?, Long> =
@@ -89,11 +92,13 @@ class SettingsStore(context: Context) {
     /** 整份队列一起存，冷启动才能把「上一首/下一首」也还原回来 */
     fun saveQueue(uris: List<String>, index: Int, positionMs: Long) {
         val arr = org.json.JSONArray(uris)
+        // 会话恢复和断点续播不能依赖 apply 的异步落盘：进程可能在写入
+        // 尚未刷到磁盘时被系统回收，普通设置仍可异步，关键会话使用 commit。
         prefs.edit()
             .putString(KEY_QUEUE, arr.toString())
             .putInt(KEY_QUEUE_INDEX, index)
             .putLong(KEY_QUEUE_POS, positionMs)
-            .apply()
+            .commit()
     }
 
     fun savedQueue(): Triple<List<String>, Int, Long> {

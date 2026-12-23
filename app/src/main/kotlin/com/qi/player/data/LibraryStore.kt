@@ -35,7 +35,8 @@ class LyricsRepository(
 
     suspend fun lyricsFor(song: Song, onlineEnabled: Boolean): LyricsResult =
         withContext(Dispatchers.IO) {
-            cache[song.uri]?.let { return@withContext it }
+            val cacheKey = "${song.uri}\u0000${if (onlineEnabled) "online" else "offline"}"
+            cache[cacheKey]?.let { return@withContext it }
 
             library.localLyricsFor(song)?.let { raw ->
                 val lines = com.qi.player.util.LrcParser.parse(raw)
@@ -44,18 +45,18 @@ class LyricsRepository(
                 } else {
                     LyricsResult.Plain(raw.trim(), "本地歌词")
                 }
-                cache[song.uri] = result
+                cache[cacheKey] = result
                 return@withContext result
             }
 
             if (onlineEnabled) {
                 fetchOnline(song)?.let {
-                    cache[song.uri] = it
+                    cache[cacheKey] = it
                     return@withContext it
                 }
             }
 
-            LyricsResult.Empty.also { cache[song.uri] = it }
+            LyricsResult.Empty.also { cache[cacheKey] = it }
         }
 
     private fun fetchOnline(song: Song): LyricsResult? {
@@ -150,7 +151,7 @@ class LibraryStore(context: Context) {
     }
 
     fun markPlayed(uri: String) {
-        val next = (listOf(uri) + _state.value.recents.filter { it != uri }).take(MAX_RECENTS)
+        val next = (listOf(uri) + _state.value.recents.filter { it != uri }).distinct().take(MAX_RECENTS)
         prefs.edit().putString(KEY_RECENTS, JSONArray(next).toString()).apply()
         _state.value = _state.value.copy(recents = next)
     }
