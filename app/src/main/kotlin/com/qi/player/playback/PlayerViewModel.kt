@@ -50,6 +50,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private var ticker: Job? = null
     private var lastVolume = 1f
+    private var sessionSaveElapsedMs = 0L
 
     /** VM 自己持有队列实体：MediaController 只认识 MediaItem，还原成 Song 需要这份映射 */
     private var queue: List<Song> = emptyList()
@@ -107,6 +108,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     isPlaying = c.isPlaying,
                     durationMs = c.duration.coerceAtLeast(0L),
                 )
+                if (queue.isNotEmpty() && c.mediaItemCount == 0) {
+                    val restoredIndex = _ui.value.index.coerceIn(0, queue.lastIndex)
+                    c.setMediaItems(queue.map { it.toMediaItem() }, restoredIndex, _ui.value.positionMs)
+                    c.prepare()
+                }
                 if (c.isPlaying) startTicker()
             }
         }, ContextCompat.getMainExecutor(getApplication()))
@@ -159,13 +165,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         val duration = c.duration
         if (duration <= 0) return
-        c.seekTo((duration * fraction.coerceIn(0f, 1f)).toLong())
-        _ui.value = _ui.value.copy(positionMs = (duration * fraction).toLong())
+        val position = (duration * fraction.coerceIn(0f, 1f)).toLong()
+        c.seekTo(position)
+        _ui.value = _ui.value.copy(positionMs = position)
+        saveSession()
     }
 
     /** 歌词点击跳转 */
     fun seekToMs(ms: Long) {
-        controller?.seekTo(ms.coerceAtLeast(0L))
+        val c = controller ?: return
+        val position = ms.coerceIn(0L, c.duration.coerceAtLeast(0L))
+        c.seekTo(position)
+        _ui.value = _ui.value.copy(positionMs = position)
+        saveSession()
     }
 
     // ---------------------------------------------------------------- 进度轮询
@@ -188,7 +200,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 // 交叉淡入淡出期间需要更细的采样，平时 250ms 足够，省电
                 val remaining = (c.duration - c.currentPosition)
                 val fine = settings.state.value.crossfade && remaining in 0..FADE_OUT_MS
-                delay(if (fine) 60L else 250L)
+                val tickMs = if (fine) 60L else 250L
+                sessionSaveElapsedMs += tickMs
+                if (sessionSaveElapsedMs >= 5_000L) {
+                    sessionSaveElapsedMs = 0L
+                    saveSession()
+                }
+                delay(tickMs)
             }
         }
     }
@@ -263,16 +281,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (restored.isEmpty()) return
 
         queue = restored
-        val idx = index.coerceIn(0, restored.lastIndex)
+        val (lastUri, lastPosition) = qi.settings.lastSession()
+        val lastIndex = if (lastUri == null) -1 else restored.indexOfFirst { it.uri == lastUri }
+        val idx = if (lastIndex >= 0) lastIndex else index.coerceIn(0, restored.lastIndex)
+        val resumePosition = if (lastIndex >= 0) lastPosition else position
         _ui.value = _ui.value.copy(
             queue = restored,
             index = idx,
             current = restored[idx],
             durationMs = restored[idx].durationMs,
-            positionMs = position,
+            positionMs = resumePosition,
         )
         controller?.let { c ->
-            c.setMediaItems(restored.map { it.toMediaItem() }, idx, position)
+            c.setMediaItems(restored.map { it.toMediaItem() }, idx, resumePosition)
             c.prepare()
             // 不调用 play()，只把进度摆好
         }

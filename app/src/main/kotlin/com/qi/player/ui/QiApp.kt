@@ -159,8 +159,12 @@ fun QiApp(
                 ui = ui,
                 lyrics = lyrics,
                 lightTheme = settings.lightTheme,
+                isFavorite = ui.current?.let { libraryData.favorites.contains(it.uri) } == true,
                 onOpenSettings = { panel = Panel.Settings },
                 onToggleTheme = { player.settings.setLightTheme(!settings.lightTheme) },
+                onToggleFavorite = {
+                    ui.current?.let { song -> player.libraryStore.toggleFavorite(song.uri) }
+                },
                 onPlayPause = {
                     // 冷启动时队列可能还没建立（用户没从曲库点过歌），
                     // 直接按播放键就顺手从当前列表第一首开始，不要让它没反应

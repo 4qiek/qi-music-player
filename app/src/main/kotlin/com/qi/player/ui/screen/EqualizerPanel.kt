@@ -118,7 +118,7 @@ fun EqualizerPanel(
                 .weight(1f)
                 .padding(bottom = 10.dp),
         ) {
-            val trackHeight = (maxHeight - 20.dp).coerceAtLeast(60.dp)
+            val trackHeight = (maxHeight - 42.dp).coerceAtLeast(60.dp)
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -152,6 +152,13 @@ private fun BandFader(
     val knobHeight = 20.dp
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = if (gainDb == 0f) "0" else "%+.1f".format(gainDb),
+            style = QiType.monoSmall,
+            fontSize = 8.sp,
+            color = if (gainDb == 0f) colors.textSub.copy(alpha = 0.55f) else colors.accent,
+        )
+        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .width(26.dp)

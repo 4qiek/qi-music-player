@@ -69,6 +69,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        playerVm.saveSession()
+        super.onStop()
+    }
+
     private fun ensurePermissionThenScan() {
         val needed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
