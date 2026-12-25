@@ -9,32 +9,21 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
-/**
- * 十段图示均衡器（真实 DSP，不依赖系统 Equalizer）。
- *
- * 为什么不用 android.media.audiofx.Equalizer：
- * 系统均衡器的频段数由厂商实现决定，绝大多数机型只有 5 段，
- * 蓝牙输出下还有相当比例直接不可用。草图要的是 10 段调音台，
- * 靠系统接口做不到「10 个推子都真的有效」，因此自己实现。
- *
- * 结构：每声道 10 个串接的 peaking biquad（RBJ Audio EQ Cookbook），
- * 中心频率按倍频程分布 31Hz ~ 16kHz，Q 取 1.41（约一个倍频程带宽），
- * 增益范围 ±12dB。全 0dB 时系数为单位冲激，直接走直通分支。
- *
- * 线程模型：
- *  - [setGain] / [setGains] 在 UI 线程调用，重建系数数组后**整体替换引用**；
- *  - 音频线程每处理一个 buffer 只读一次 `coeffs` 引用，全程不加锁。
- *    实时音频路径上任何锁竞争都会变成可听见的爆音，这一点不能让。
- *  - 系数与滤波状态是两张独立的表：换系数不会清状态，所以拖推子不会咔哒。
- */
 class TenBandEqualizer : BaseAudioProcessor() {
 
-    /** 频段中心频率（Hz），与 UI 刻度一一对应 */
     val centerFrequencies: IntArray get() = CENTER_FREQUENCIES
 
     private val bandCount = centerFrequencies.size
 
     private val gainsDb = FloatArray(bandCount)
+
+    /** 关闭时完全直通，保留用户曲线以便下次重新开启 */
+    @Volatile
+    private var enabled = true
+
+    fun setEnabled(value: Boolean) { enabled = value }
+
+    fun isEnabled(): Boolean = enabled
 
     @Volatile
     private var coeffs: Array<Coeff> = Array(bandCount) { Coeff.IDENTITY }
@@ -100,7 +89,7 @@ class TenBandEqualizer : BaseAudioProcessor() {
         if (remaining <= 0) return
 
         val output = replaceOutputBuffer(remaining)
-        if (isFlat()) {
+        if (isFlat() || !enabled) {
             output.put(inputBuffer)
         } else {
             when (encoding) {
