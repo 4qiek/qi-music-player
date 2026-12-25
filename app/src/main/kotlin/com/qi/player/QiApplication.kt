@@ -5,6 +5,7 @@ import com.qi.player.data.LibraryRepository
 import com.qi.player.data.LibraryStore
 import com.qi.player.data.LyricsRepository
 import com.qi.player.data.SettingsStore
+import com.qi.player.data.OnlineLibraryRepository
 
 /**
  * 极简的依赖容器。
@@ -22,6 +23,8 @@ class QiApplication : Application() {
         private set
     lateinit var lyrics: LyricsRepository
         private set
+    lateinit var onlineLibrary: OnlineLibraryRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -29,5 +32,6 @@ class QiApplication : Application() {
         libraryStore = LibraryStore(this)
         library = LibraryRepository(this)
         lyrics = LyricsRepository(this, library)
+        onlineLibrary = OnlineLibraryRepository(this)
     }
 }

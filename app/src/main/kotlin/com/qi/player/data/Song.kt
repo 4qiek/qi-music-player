@@ -29,7 +29,12 @@ data class Song(
     val channels: Int = 0,
     /** 是否为外挂文件夹（SAF 导入）中的曲目 */
     val fromFolder: Boolean = false,
+    /** 在线歌曲的封面地址；本地歌曲为空 */
+    val artworkUri: String? = null,
+    /** Subsonic / Navidrome 曲库 ID；非空表示在线曲目 */
+    val remoteId: String? = null,
 ) {
+    val isRemote: Boolean get() = remoteId != null
     val uriObj: Uri get() = Uri.parse(uri)
 
     /**

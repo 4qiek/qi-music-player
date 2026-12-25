@@ -18,6 +18,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qi.player.playback.PlayerViewModel
 import com.qi.player.ui.LibraryViewModel
+import com.qi.player.ui.OnlineLibraryViewModel
 import com.qi.player.ui.QiApp
 import com.qi.player.ui.theme.QiTheme
 
@@ -25,6 +26,8 @@ class MainActivity : ComponentActivity() {
 
     private val playerVm: PlayerViewModel by viewModels()
     private val libraryVm: LibraryViewModel by viewModels()
+    private val onlineVm: OnlineLibraryViewModel by viewModels()
+    private var pendingExternalUri: String? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -37,10 +40,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingExternalUri = intent?.data?.toString()
 
         setContent {
             val settings by playerVm.settings.state.collectAsStateWithLifecycle()
             val songs by libraryVm.songs.collectAsStateWithLifecycle()
+            val playerUi by playerVm.ui.collectAsStateWithLifecycle()
 
             // 首次进入：权限 -> 扫描
             LaunchedEffect(Unit) { ensurePermissionThenScan() }
@@ -48,6 +53,14 @@ class MainActivity : ComponentActivity() {
             // 曲库到位后恢复上次的队列与进度（不自动播放）
             LaunchedEffect(songs) {
                 if (songs.isNotEmpty()) playerVm.restoreSession(songs)
+            }
+
+            LaunchedEffect(playerUi.ready) {
+                val external = pendingExternalUri
+                if (external != null && playerUi.ready) {
+                    pendingExternalUri = null
+                    playerVm.playUri(external)
+                }
             }
 
             // 状态栏图标明暗必须跟随主题，否则浅色主题下状态栏一片白
@@ -64,9 +77,16 @@ class MainActivity : ComponentActivity() {
             }
 
             QiTheme(light = settings.lightTheme, accent = Color(settings.accentArgb)) {
-                QiApp(player = playerVm, library = libraryVm)
+                LaunchedEffect(Unit) { onlineVm.autoSyncOnce() }
+                QiApp(player = playerVm, library = libraryVm, online = onlineVm)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.toString()?.let { playerVm.playUri(it) }
     }
 
     private fun ensurePermissionThenScan() {

@@ -31,6 +31,7 @@ class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
     private var equalizer: TenBandEqualizer? = null
+    private var gaplessListener: Player.Listener? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
@@ -41,6 +42,7 @@ class PlaybackService : MediaSessionService() {
         // ---- 均衡器：从持久化恢复增益，挂进音频链 ----
         val eq = TenBandEqualizer()
         eq.setGains(EqualizerPrefs.load(this))
+        eq.setEnabled(EqualizerPrefs.loadEnabled(this))
         EqualizerBridge.attach(eq)
         equalizer = eq
 
@@ -66,7 +68,7 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
         }
 
-        player.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             /**
              * 「无缝播放」关闭时，在两首之间插入一段刻意留出的空隙。
              *
@@ -82,7 +84,9 @@ class PlaybackService : MediaSessionService() {
                     mainHandler.postDelayed({ if (player.playbackState != Player.STATE_IDLE) player.play() }, GAP_MS)
                 }
             }
-        })
+        }
+        player.addListener(listener)
+        gaplessListener = listener
 
         val sessionActivity = PendingIntent.getActivity(
             this,
@@ -116,10 +120,12 @@ class PlaybackService : MediaSessionService() {
         }
         equalizer = null
         session?.run {
+            gaplessListener?.let { player.removeListener(it) }
             player.release()
             release()
         }
         session = null
+        gaplessListener = null
         mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

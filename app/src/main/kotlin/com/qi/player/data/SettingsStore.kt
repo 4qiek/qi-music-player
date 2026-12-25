@@ -2,34 +2,27 @@ package com.qi.player.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.media3.common.Player
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** 界面与播放引擎的全部可持久化设置 */
+/** 界面与播放引擎的可持久化设置。 */
 data class AppSettings(
     val lightTheme: Boolean = false,
-    /** 强调色 ARGB，默认墨绿 #4A7C59 */
-    val accentArgb: Int = 0xFF4A7C59.toInt(),
-    /** 切歌时的淡出/淡入过渡 */
+    val accentArgb: Int = 0xFF8A919E.toInt(),
     val crossfade: Boolean = false,
-    /** 曲目之间连续播放，不留空隙 */
     val gapless: Boolean = true,
-    /** 联网补全歌词（默认关闭，完全离线可用） */
     val onlineLyrics: Boolean = false,
-    /** 已导入的 SAF 目录 */
     val treeUri: String? = null,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val shuffle: Boolean = false,
+    val playbackSpeed: Float = 1f,
+    /** 0 表示未开启定时停止，其余为 epoch 毫秒 */
+    val sleepTimerEndsAt: Long = 0L,
 )
 
-/**
- * 设置存储。
- *
- * 用 SharedPreferences 而非 DataStore：这里只是十几个标量，
- * 引入 DataStore 要多一个依赖与一套 Flow 转换，收益不成正比。
- * 对外仍然暴露 StateFlow，Compose 侧只需 collectAsState。
- */
 class SettingsStore(context: Context) {
-
     private val prefs: SharedPreferences =
         context.getSharedPreferences("qi_settings", Context.MODE_PRIVATE)
 
@@ -38,36 +31,30 @@ class SettingsStore(context: Context) {
 
     private fun load(): AppSettings = AppSettings(
         lightTheme = prefs.getBoolean(KEY_LIGHT, false),
-        accentArgb = prefs.getInt(KEY_ACCENT, 0xFF4A7C59.toInt()),
+        accentArgb = prefs.getInt(KEY_ACCENT, 0xFF8A919E.toInt()),
         crossfade = prefs.getBoolean(KEY_CROSSFADE, false),
         gapless = prefs.getBoolean(KEY_GAPLESS, true),
         onlineLyrics = prefs.getBoolean(KEY_ONLINE_LYRICS, false),
         treeUri = prefs.getString(KEY_TREE_URI, null),
+        repeatMode = prefs.getInt(KEY_REPEAT, Player.REPEAT_MODE_OFF),
+        shuffle = prefs.getBoolean(KEY_SHUFFLE, false),
+        playbackSpeed = prefs.getFloat(KEY_SPEED, 1f).coerceIn(0.5f, 2f),
+        sleepTimerEndsAt = prefs.getLong(KEY_SLEEP_END, 0L),
     )
 
-    fun setLightTheme(value: Boolean) {
-        prefs.edit().putBoolean(KEY_LIGHT, value).apply()
-        _state.value = _state.value.copy(lightTheme = value)
-    }
+    fun setLightTheme(value: Boolean) = update({ copy(lightTheme = value) }) { putBoolean(KEY_LIGHT, value) }
+    fun setAccent(argb: Int) = update({ copy(accentArgb = argb) }) { putInt(KEY_ACCENT, argb) }
+    fun setCrossfade(value: Boolean) = update({ copy(crossfade = value) }) { putBoolean(KEY_CROSSFADE, value) }
+    fun setGapless(value: Boolean) = update({ copy(gapless = value) }) { putBoolean(KEY_GAPLESS, value) }
+    fun setOnlineLyrics(value: Boolean) = update({ copy(onlineLyrics = value) }) { putBoolean(KEY_ONLINE_LYRICS, value) }
+    fun setRepeatMode(value: Int) = update({ copy(repeatMode = value) }) { putInt(KEY_REPEAT, value) }
+    fun setShuffle(value: Boolean) = update({ copy(shuffle = value) }) { putBoolean(KEY_SHUFFLE, value) }
+    fun setPlaybackSpeed(value: Float) = update({ copy(playbackSpeed = value) }) { putFloat(KEY_SPEED, value) }
+    fun setSleepTimerEndsAt(value: Long) = update({ copy(sleepTimerEndsAt = value) }) { putLong(KEY_SLEEP_END, value) }
 
-    fun setAccent(argb: Int) {
-        prefs.edit().putInt(KEY_ACCENT, argb).apply()
-        _state.value = _state.value.copy(accentArgb = argb)
-    }
-
-    fun setCrossfade(value: Boolean) {
-        prefs.edit().putBoolean(KEY_CROSSFADE, value).apply()
-        _state.value = _state.value.copy(crossfade = value)
-    }
-
-    fun setGapless(value: Boolean) {
-        prefs.edit().putBoolean(KEY_GAPLESS, value).apply()
-        _state.value = _state.value.copy(gapless = value)
-    }
-
-    fun setOnlineLyrics(value: Boolean) {
-        prefs.edit().putBoolean(KEY_ONLINE_LYRICS, value).apply()
-        _state.value = _state.value.copy(onlineLyrics = value)
+    private fun update(transform: AppSettings.() -> AppSettings, write: SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(write).apply()
+        _state.value = _state.value.transform()
     }
 
     fun setTreeUri(uri: String?) {
@@ -77,20 +64,9 @@ class SettingsStore(context: Context) {
         _state.value = _state.value.copy(treeUri = uri)
     }
 
-    // ------------------------------------------------------------ 断点续播
-
-    fun saveLastSession(songUri: String?, positionMs: Long) {
-        prefs.edit().putString(KEY_LAST_URI, songUri).putLong(KEY_LAST_POS, positionMs).apply()
-    }
-
-    fun lastSession(): Pair<String?, Long> =
-        prefs.getString(KEY_LAST_URI, null) to prefs.getLong(KEY_LAST_POS, 0L)
-
-    /** 整份队列一起存，冷启动才能把「上一首/下一首」也还原回来 */
     fun saveQueue(uris: List<String>, index: Int, positionMs: Long) {
-        val arr = org.json.JSONArray(uris)
         prefs.edit()
-            .putString(KEY_QUEUE, arr.toString())
+            .putString(KEY_QUEUE, org.json.JSONArray(uris).toString())
             .putInt(KEY_QUEUE_INDEX, index)
             .putLong(KEY_QUEUE_POS, positionMs)
             .apply()
@@ -115,8 +91,10 @@ class SettingsStore(context: Context) {
         const val KEY_GAPLESS = "gapless"
         const val KEY_ONLINE_LYRICS = "online_lyrics"
         const val KEY_TREE_URI = "tree_uri"
-        const val KEY_LAST_URI = "last_uri"
-        const val KEY_LAST_POS = "last_pos"
+        const val KEY_REPEAT = "repeat_mode"
+        const val KEY_SHUFFLE = "shuffle"
+        const val KEY_SPEED = "playback_speed"
+        const val KEY_SLEEP_END = "sleep_end"
         const val KEY_QUEUE = "queue"
         const val KEY_QUEUE_INDEX = "queue_index"
         const val KEY_QUEUE_POS = "queue_pos"

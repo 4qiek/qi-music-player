@@ -33,6 +33,7 @@ object EqualizerBridge {
 object EqualizerPrefs {
 
     private const val KEY = "gains"
+    private const val KEY_ENABLED = "enabled"
     private const val PREFS = "qi_eq"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -47,6 +48,12 @@ object EqualizerPrefs {
     fun save(context: Context, gains: FloatArray) {
         prefs(context).edit().putString(KEY, gains.joinToString(",")).apply()
     }
+
+    fun loadEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
+
+    fun saveEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
 }
 
 /** Song -> Media3 的播放条目。封面写进 metadata，通知栏才会显示专辑图 */
@@ -58,7 +65,7 @@ fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
             .setTitle(displayTitle)
             .setArtist(displayArtist)
             .setAlbumTitle(album)
-            .setArtworkUri(LibraryRepository.albumArtUri(albumId))
+            .setArtworkUri(artworkUri?.let(android.net.Uri::parse) ?: LibraryRepository.albumArtUri(albumId))
             .setIsBrowsable(false)
             .setIsPlayable(true)
             .build()
