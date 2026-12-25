@@ -27,6 +27,13 @@ import com.qi.player.data.LibraryRepository
 import com.qi.player.data.Song
 import com.qi.player.ui.theme.QiTheme
 
+/**
+ * 专辑封面。
+ *
+ * 取图顺序：MediaStore 的 albumart -> 音频条目本身 -> 占位符。
+ * 占位符不是灰块，而是画一圈内凹的「唱片孔」加一个极淡的「沏」，
+ * 既呼应命名，也避免列表里出现大片死白或死黑。
+ */
 @Composable
 fun AlbumArt(
     song: Song?,
@@ -70,6 +77,7 @@ fun AlbumArt(
         }
 
         if (artUri != null) {
+            // 加载失败时 AsyncImage 不绘制任何内容，底下的占位符自然露出
             AsyncImage(
                 model = artUri,
                 contentDescription = null,
@@ -80,6 +88,7 @@ fun AlbumArt(
     }
 }
 
+/** Hi-Res 金色徽章 */
 @Composable
 fun HrBadge(modifier: Modifier = Modifier) {
     val colors = QiTheme.colors
