@@ -3,10 +3,6 @@ package com.qi.player.ui.screen
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,10 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,30 +34,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qi.player.ui.component.NeuActionButton
-import com.qi.player.ui.component.NeuInsetBox
 import com.qi.player.ui.component.NeuToggle
-import com.qi.player.ui.component.SectionLabel
-import com.qi.player.ui.component.neuInset
+import com.qi.player.ui.component.QiIconButton
+import com.qi.player.ui.component.QiPillButton
 import com.qi.player.ui.theme.QiTheme
-import com.qi.player.ui.theme.QiType
+import java.util.Locale
 
-/**
- * 设置抽屉。
- *
- * 强调色没有做成自由取色轮，而是「色相条 + 低饱和锁定」：
- * 饱和度与明度固定，只让用户选色相。理由很实在——
- * 拟物界面靠同色系的亮暗关系撑起立体感，随手选一个高饱和的粉色
- * 会让整套阴影关系立刻崩掉。限定范围内给自由，是这类界面的必要约束。
- */
+/** 全页设置：基底永远黑白灰，强调色完全开放给用户。 */
 @Composable
 fun SettingsDrawer(
     lightTheme: Boolean,
@@ -80,237 +65,98 @@ fun SettingsDrawer(
     modifier: Modifier = Modifier,
 ) {
     val colors = QiTheme.colors
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.surface)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp),
-    ) {
-        Spacer(Modifier.height(46.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+    Column(modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            QiIconButton(Icons.Rounded.ArrowBack, "返回", onClose)
+            Spacer(Modifier.width(10.dp))
             Column {
-                Text("沏", style = QiType.brand, color = colors.textMain)
-                Text("一壶一盏，慢慢听", style = QiType.mono, color = colors.textSub)
-            }
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onClose() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "关闭设置", tint = colors.textSub, modifier = Modifier.size(17.dp))
+                Text("设置", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                Text("QI 1.1.0", fontSize = 11.sp, color = colors.textSub)
             }
         }
 
-        Spacer(Modifier.height(26.dp))
+        Section("外观")
+        SettingSwitch("浅色外观", "冷白背景；关闭为纯黑灰外观", lightTheme, onToggleTheme)
+        Spacer(Modifier.height(10.dp))
+        AccentEditor(accentArgb, onAccentChange)
 
-        // ---------------- 曲库与网络 ----------------
-        SectionLabel("LIBRARY & NETWORK")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeuActionButton(
-                text = if (treeUri == null) "导入本地歌曲文件夹" else "已指定文件夹 · 点击更换",
-                leading = Icons.Rounded.FolderOpen,
-                onClick = onImportFolder,
-            )
-            NeuActionButton(
-                text = "重新扫描曲库",
-                leading = Icons.Rounded.Refresh,
-                onClick = onRescan,
-            )
-            SettingRow(
-                title = "联网补全歌词",
-                subtitle = "开启后按歌名向 LRCLIB 查询，默认关闭",
-                checked = onlineLyrics,
-                onCheckedChange = onOnlineLyricsChange,
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        // ---------------- 界面 ----------------
-        SectionLabel("INTERFACE")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingRow(
-                title = "浅色主题",
-                subtitle = "宣纸灰绿 · 深色为茶室",
-                checked = lightTheme,
-                onCheckedChange = onToggleTheme,
-            )
-            AccentPicker(
-                accentArgb = accentArgb,
-                lightTheme = lightTheme,
-                onChange = onAccentChange,
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        // ---------------- 音频引擎 ----------------
-        SectionLabel("AUDIO ENGINE")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingRow(
-                title = "交叉渐入",
-                subtitle = "切歌时淡出淡入，非双流叠加",
-                checked = crossfade,
-                onCheckedChange = onCrossfadeChange,
-            )
-            SettingRow(
-                title = "无缝播放",
-                subtitle = "关闭后曲目之间留 0.4 秒空隙",
-                checked = gapless,
-                onCheckedChange = onGaplessChange,
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        // ---------------- 关于 ----------------
-        SectionLabel("ABOUT")
-        NeuInsetBox(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp),
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("沏 · 本地音乐播放器 1.0.0", style = QiType.mono, color = colors.textMain)
-                Text(
-                    "全本地曲库，不依赖任何账号与云服务；均衡器为自研十段 DSP，" +
-                        "不经过系统 Equalizer，蓝牙与有线输出表现一致。",
-                    fontSize = 11.sp,
-                    color = colors.textSub,
-                    lineHeight = 17.sp,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(40.dp))
-    }
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val colors = QiTheme.colors
-    NeuInsetBox(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = QiType.body, color = colors.textMain)
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, fontSize = 10.sp, color = colors.textSub.copy(alpha = 0.8f))
-            }
-            Spacer(Modifier.width(12.dp))
-            NeuToggle(checked = checked, onCheckedChange = onCheckedChange, width = 42.dp, height = 22.dp)
-        }
-    }
-}
-
-/**
- * 色相条取色器。
- *
- * 饱和度/明度由当前主题决定，用户只能横向选色相——
- * 见文件头注释：拟物界面撑不住高饱和强调色。
- */
-@Composable
-private fun AccentPicker(
-    accentArgb: Int,
-    lightTheme: Boolean,
-    onChange: (Int) -> Unit,
-) {
-    val colors = QiTheme.colors
-    val density = LocalDensity.current
-    var widthPx by remember { mutableStateOf(0f) }
-
-    val sat = 0.42f
-    val value = if (lightTheme) 0.45f else 0.58f
-
-    val hsv = remember(accentArgb) {
-        FloatArray(3).also { AndroidColor.colorToHSV(accentArgb, it) }
-    }
-    val hue = hsv[0]
-
-    val stops = remember(lightTheme) {
-        (0..12).map { i ->
-            val h = i * 30f
-            Color(AndroidColor.HSVToColor(floatArrayOf(h.coerceAtMost(359.9f), sat, value)))
-        }
-    }
-
-    Column(Modifier.padding(top = 2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("强调色", style = QiType.body, color = colors.textMain, modifier = Modifier.weight(1f))
-            Text(
-                text = "#%06X".format(0xFFFFFF and accentArgb),
-                style = QiType.monoSmall,
-                color = colors.textSub,
-            )
+        Section("曲库与歌词")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QiPillButton(if (treeUri == null) "导入音乐文件夹" else "更换音乐文件夹", Icons.Rounded.FolderOpen, onImportFolder, Modifier.weight(1f))
+            QiPillButton("重新扫描", Icons.Rounded.Refresh, onRescan, Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
+        SettingSwitch("联网补全歌词", "本地 .lrc 优先；本地无歌词时查询 LRCLIB", onlineLyrics, onOnlineLyricsChange)
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .onSizeChanged { widthPx = it.width.toFloat() }
-                .pointerInput(widthPx, lightTheme) {
-                    if (widthPx <= 0f) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        pickHue(down.position.x, widthPx, sat, value, onChange)
-                        down.consume()
-                        drag(down.id) { change ->
-                            pickHue(change.position.x, widthPx, sat, value, onChange)
-                            change.consume()
-                        }
-                    }
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.horizontalGradient(stops)),
-            )
-            // 选中位置的手柄
-            Box(
-                modifier = Modifier
-                    .offset(x = with(density) { ((widthPx * (hue / 360f)) - 9.dp.toPx()).toDp() })
-                    .size(18.dp)
-                    .shadow(4.dp, CircleShape, clip = false, ambientColor = colors.shadowDark, spotColor = colors.shadowDark)
-                    .clip(CircleShape)
-                    .background(Color(accentArgb)),
-            )
-        }
+        Section("播放引擎")
+        SettingSwitch("切歌淡出淡入", "单播放器音量过渡，非双播放器叠加", crossfade, onCrossfadeChange)
+        Spacer(Modifier.height(10.dp))
+        SettingSwitch("无缝播放", "关闭后自动切歌之间留 0.4 秒间隙", gapless, onGaplessChange)
+
+        Section("关于")
+        Text("本地音乐使用 Media3 与独立后台媒体会话；在线音乐通过 Navidrome / Subsonic 官方接口串流。所有均衡器推子接入实时 PCM 音频链。", fontSize = 12.sp, lineHeight = 19.sp, color = colors.textSub)
+        Spacer(Modifier.height(36.dp))
     }
 }
 
-private fun pickHue(x: Float, widthPx: Float, sat: Float, value: Float, onChange: (Int) -> Unit) {
-    val h = (x / widthPx).coerceIn(0f, 1f) * 359.4f
-    onChange(AndroidColor.HSVToColor(floatArrayOf(h, sat, value)))
+@Composable
+private fun Section(title: String) {
+    val colors = QiTheme.colors
+    Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textSub, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
+}
+
+@Composable
+private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = QiTheme.colors
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.textMain)
+            Text(subtitle, fontSize = 11.sp, lineHeight = 16.sp, color = colors.textSub, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        NeuToggle(checked, onChange, width = 42.dp, height = 22.dp)
+    }
+}
+
+@Composable
+private fun AccentEditor(accentArgb: Int, onChange: (Int) -> Unit) {
+    val colors = QiTheme.colors
+    val hsv = remember(accentArgb) { FloatArray(3).also { AndroidColor.colorToHSV(accentArgb, it) } }
+    var hue by remember { mutableStateOf(hsv[0]) }
+    var saturation by remember { mutableStateOf(hsv[1]) }
+    var value by remember { mutableStateOf(hsv[2]) }
+
+    fun emit() { onChange(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))) }
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("强调色", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.textMain, modifier = Modifier.weight(1f))
+            Text("#${"%06X".format(accentArgb and 0xFFFFFF)}", fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = colors.textSub)
+            Box(Modifier.padding(start = 12.dp).size(24.dp).clip(CircleShape).background(Color(accentArgb)))
+        }
+        Spacer(Modifier.height(14.dp))
+        val presets = listOf(0xFF8A919E.toInt(), 0xFFE5E7EB.toInt(), 0xFF4F6BFF.toInt(), 0xFF28A745.toInt(), 0xFFE5484D.toInt(), 0xFFF08C00.toInt(), 0xFF9C5CFF.toInt(), 0xFFE5478D.toInt())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            presets.forEach { argb ->
+                Box(Modifier.size(30.dp).clip(CircleShape).background(Color(argb)).clickable {
+                    AndroidColor.colorToHSV(argb, hsv); hue = hsv[0]; saturation = hsv[1]; value = hsv[2]; onChange(argb)
+                })
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        ColorSlider("色相", hue, 0f, 359f) { hue = it; emit() }
+        ColorSlider("饱和度", saturation, 0f, 1f) { saturation = it; emit() }
+        ColorSlider("明度", value, 0.2f, 1f) { value = it; emit() }
+        Spacer(Modifier.height(8.dp))
+        QiPillButton("恢复纯灰白", null, { onChange(0xFF8A919E.toInt()); hue = 220f; saturation = 0.12f; value = 0.62f }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ColorSlider(label: String, value: Float, min: Float, max: Float, onChange: (Float) -> Unit) {
+    val colors = QiTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, color = colors.textSub, modifier = Modifier.width(44.dp))
+        Slider(value, onChange, valueRange = min..max, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent, inactiveTrackColor = colors.hairline))
+    }
 }
