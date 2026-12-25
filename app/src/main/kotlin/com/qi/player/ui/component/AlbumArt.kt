@@ -27,13 +27,6 @@ import com.qi.player.data.LibraryRepository
 import com.qi.player.data.Song
 import com.qi.player.ui.theme.QiTheme
 
-/**
- * 专辑封面。
- *
- * 取图顺序：MediaStore 的 albumart -> 音频条目本身 -> 占位符。
- * 占位符不是灰块，而是画一圈内凹的「唱片孔」加一个极淡的「沏」，
- * 既呼应命名，也避免列表里出现大片死白或死黑。
- */
 @Composable
 fun AlbumArt(
     song: Song?,
@@ -43,7 +36,7 @@ fun AlbumArt(
     elevation: Dp = 0.dp,
 ) {
     val colors = QiTheme.colors
-    val artUri = song?.let { LibraryRepository.albumArtUri(it.albumId) ?: it.uriObj }
+    val artUri = song?.let { it.artworkUri?.let(android.net.Uri::parse) ?: LibraryRepository.albumArtUri(it.albumId) ?: it.uriObj }
 
     Box(
         modifier = modifier
@@ -52,8 +45,8 @@ fun AlbumArt(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        if (colors.isLight) Color(0xFFD8DCD7) else Color(0xFF232323),
-                        if (colors.isLight) Color(0xFFE9ECE8) else Color(0xFF181818),
+                        if (colors.isLight) Color(0xFFE8ECF6) else Color(0xFF252A38),
+                        if (colors.isLight) Color(0xFFF7F8FB) else Color(0xFF161922),
                     ),
                 ),
             ),
@@ -68,8 +61,8 @@ fun AlbumArt(
                     .neuInset(colors),
             )
             Text(
-                text = "沏",
-                fontFamily = FontFamily.Serif,
+                text = "Q",
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
                 color = colors.textSub.copy(alpha = 0.3f),
@@ -77,7 +70,6 @@ fun AlbumArt(
         }
 
         if (artUri != null) {
-            // 加载失败时 AsyncImage 不绘制任何内容，底下的占位符自然露出
             AsyncImage(
                 model = artUri,
                 contentDescription = null,
@@ -88,14 +80,13 @@ fun AlbumArt(
     }
 }
 
-/** Hi-Res 金色徽章 */
 @Composable
 fun HrBadge(modifier: Modifier = Modifier) {
     val colors = QiTheme.colors
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(3.dp))
-            .background(colors.gold)
+            .background(colors.accent)
             .padding(horizontal = 3.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
