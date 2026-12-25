@@ -35,7 +35,22 @@ class LyricsRepository(
 
     suspend fun lyricsFor(song: Song, onlineEnabled: Boolean): LyricsResult =
         withContext(Dispatchers.IO) {
-            cache[song.uri]?.let { return@withContext it }
+            val cacheKey = "${song.uri}|online=$onlineEnabled"
+            cache[cacheKey]?.let { return@withContext it }
+
+            if (song.isRemote) {
+                val qi = context.applicationContext as? com.qi.player.QiApplication
+                val session = qi?.onlineLibrary?.session()
+                if (qi != null && session != null) {
+                    val remoteLyrics = qi.onlineLibrary.lyrics(session, song.artist, song.displayTitle)
+                    if (!remoteLyrics.isNullOrBlank()) {
+                        val lines = com.qi.player.util.LrcParser.parse(remoteLyrics)
+                        val result = if (lines.isNotEmpty()) LyricsResult.Synced(lines, "在线曲库") else LyricsResult.Plain(remoteLyrics, "在线曲库")
+                        cache[cacheKey] = result
+                        return@withContext result
+                    }
+                }
+            }
 
             library.localLyricsFor(song)?.let { raw ->
                 val lines = com.qi.player.util.LrcParser.parse(raw)
@@ -44,18 +59,18 @@ class LyricsRepository(
                 } else {
                     LyricsResult.Plain(raw.trim(), "本地歌词")
                 }
-                cache[song.uri] = result
+                cache[cacheKey] = result
                 return@withContext result
             }
 
             if (onlineEnabled) {
                 fetchOnline(song)?.let {
-                    cache[song.uri] = it
+                    cache[cacheKey] = it
                     return@withContext it
                 }
             }
 
-            LyricsResult.Empty.also { cache[song.uri] = it }
+            LyricsResult.Empty
         }
 
     private fun fetchOnline(song: Song): LyricsResult? {
@@ -155,15 +170,37 @@ class LibraryStore(context: Context) {
         _state.value = _state.value.copy(recents = next)
     }
 
-    fun createPlaylist(name: String) {
-        if (name.isBlank() || _state.value.playlists.containsKey(name)) return
-        persistPlaylists(_state.value.playlists + (name to emptyList()))
+    fun createPlaylist(name: String): Boolean {
+        val clean = name.trim().take(40)
+        if (clean.isEmpty() || _state.value.playlists.containsKey(clean)) return false
+        persistPlaylists(LinkedHashMap(_state.value.playlists).apply { put(clean, emptyList()) })
+        return true
     }
 
     fun addToPlaylist(name: String, uri: String) {
         val current = _state.value.playlists[name] ?: return
         if (current.contains(uri)) return
         persistPlaylists(_state.value.playlists + (name to (current + uri)))
+    }
+
+    fun removeFromPlaylist(name: String, uri: String) {
+        val current = _state.value.playlists[name] ?: return
+        persistPlaylists(_state.value.playlists + (name to current.filterNot { it == uri }))
+    }
+
+    fun renamePlaylist(oldName: String, newName: String): Boolean {
+        val clean = newName.trim().take(40)
+        val current = _state.value.playlists
+        if (!current.containsKey(oldName) || clean.isEmpty()) return false
+        if (clean != oldName && current.containsKey(clean)) return false
+        val rebuilt = LinkedHashMap<String, List<String>>()
+        current.forEach { (name, uris) -> rebuilt[if (name == oldName) clean else name] = uris }
+        persistPlaylists(rebuilt)
+        return true
+    }
+
+    fun deletePlaylist(name: String) {
+        persistPlaylists(_state.value.playlists - name)
     }
 
     private fun persistPlaylists(map: Map<String, List<String>>) {
