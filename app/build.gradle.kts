@@ -11,8 +11,8 @@ android {
         applicationId = "com.qi.player"
         minSdk = 26            // Android 8.0：自适应图标、AudioEffect、MediaSession 均齐备
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     compileOptions {
@@ -70,6 +70,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 
     // Media3：ExoPlayer 播放内核 + 后台播放会话（通知栏 / 线控 / 蓝牙按键）
     implementation("androidx.media3:media3-exoplayer:1.2.1")

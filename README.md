@@ -1,102 +1,76 @@
-# 沏 · Android 本地音乐播放器
+# QI · 本地与在线音乐播放器
 
-按设计草图（拟物软阴影 / 墨绿 + Hi-Res 金 / 茶室气质）从零实现的安卓本地音乐播放器。
+「沏」的简洁动态重构版。界面基底只使用黑、白、灰，强调色完全由用户自定义；支持本地音乐，以及通过你自己的流媒体服务器账号在线听歌。
 
-- 包名 `com.qi.player`，应用名「沏」
-- minSdk 26（Android 8.0）/ targetSdk 34
+- 包名：`com.qi.player`
+- Android 8.0+（minSdk 26），targetSdk 34
 - Kotlin + Jetpack Compose + Media3（ExoPlayer）
-- 不依赖 Google Play 服务、Firebase、任何账号体系
+- 不依赖 Google Play 服务、Firebase 或第三方统计 SDK
 
-## 下载安装
+## 下载与构建
 
-前往 [Releases](https://github.com/4qiek/qi-music-player/releases/latest) 下载 `app-release.apk`，直接侧载安装。
-首次启动授予「音乐和音频」权限，再从顶部齿轮 →「导入本地歌曲文件夹」选择音乐目录。
-
-## 构建
+前往 [Releases](https://github.com/4qiek/qi-music-player/releases) 获取安装包。源码构建：
 
 ```bash
 git clone https://github.com/4qiek/qi-music-player.git
 cd qi-music-player
-# 新建 local.properties，写入：sdk.dir=<你的 Android SDK 路径>
+# 新建 local.properties：sdk.dir=<你的 Android SDK 路径>
+# 使用 JDK 17
 ./gradlew assembleRelease
 # 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
-构建环境（本机已验证）：JDK 17、Android SDK Platform 34、Build-Tools 34.0.0、Gradle 8.2。
-`local.properties` 中的 `sdk.dir` 需指向本机 SDK 路径。
+release 默认使用 debug 签名，覆盖安装后续同签名版本不会丢设置与歌单；正式发布到应用商店前请换成自己的签名。
 
-release 包使用 debug 签名，目的是去掉 `debuggable` 标记以获得正常帧率；
-可直接覆盖安装同签名的后续版本，不会丢设置与收藏。
+## 前端结构
 
-## 界面结构（对照草图）
-
-| 草图元素 | 实现 |
+| 页面 | 功能 |
 | --- | --- |
-| 顶部：设置圆钮 + 明暗开关 | `PlayerScreen` 顶部行，`NeuCircleButton` + `NeuToggle` |
-| 中部：方形封面，点击翻转歌词 | `FlipStage`，`rotationY` + `cameraDistance` 真 3D 翻转 |
-| 歌名 + Hi-Res 金标 | `SongInfo`，命中 Hi-Res 时整行转金 |
-| 细进度条 | `QiProgressBar`，6dp 视觉 / 24dp 热区，按下即定位 |
-| 三枚控制键 | 54 / 74 / 54dp，按下翻内凹 |
-| 下拉曲库 | `LibraryPanel`，搜索 + 歌曲/歌手/专辑/歌单四页签 |
-| 上滑 10 段调音台 | `EqualizerPanel`，10 个推子按绝对位置映射，真实生效 |
-| 右侧半圆滚轮 | `WheelPanel`，拖动吸附，2.5 秒无操作自动收起 |
-| 左侧设置抽屉 | `SettingsDrawer`，文件夹导入 / 联网歌词 / 强调色 / 淡入淡出 / 无缝 |
+| 播放 | 大封面、轻量呼吸光与律动条、封面/歌词 3D 翻转、点击歌词跳转、收藏、循环/随机/倍速、定时停止 |
+| 音乐 | 系统曲库与 SAF 文件夹双通道、搜索、歌曲/专辑/歌手、播放全部与随机播放 |
+| 在线 | 流媒体服务器账号登录、曲库与服务器歌单同步、搜索、在线串流 |
+| 歌单 | 收藏、最近播放、自建歌单创建/重命名/删除、从歌单移除 |
+| 全局 | 底部四入口、迷你播放条、可展开播放队列（插下一首、追加、跳转、上下移动、移除、清空待播） |
+| 设置 | 浅色/深色黑白灰外观、完整 HSV 自由选色与色板、歌词来源、淡入淡出、曲间间隙、文件夹导入 |
 
-## 关键实现决策
+所有可见按钮均直接调用对应功能，不再依赖隐藏手势寻找曲库、均衡器或队列。
 
-### 十段均衡器是自己写的 DSP，不用系统 Equalizer
+## 播放与音频后端
 
-`android.media.audiofx.Equalizer` 的频段数由厂商决定，绝大多数机型只有 5 段，
-蓝牙输出下还有相当比例直接不可用。草图要 10 段且每段都要能动，
-所以本项目的 `TenBandEqualizer` 是一个 `BaseAudioProcessor`：
+- 播放实例运行在 `MediaSessionService` 中：Activity 旋转或销毁不打断音乐。
+- Media3 提供通知栏、锁屏、蓝牙耳机按键和系统媒体面板控制。
+- 音频焦点由 ExoPlayer 处理；拔出耳机（becoming noisy）自动暂停。
+- 支持顺序、列表循环、单曲循环、随机、倍速（0.75×–2×）和定时停止。
+- 队列会话持久化，冷启动恢复曲目与进度但不自动外放。
+- 支持从文件管理器「打开方式」打开外部音频。
+- 十段均衡器是自研 PCM DSP（10 个 RBJ peaking biquad，31 Hz–16 kHz，±12 dB），支持开关和预设，不是装饰滑块。
+- Hi-Res 只在采样率 >48 kHz、位深 ≥24 bit 或码率达标时显示，未知参数不虚标。
 
-- 每声道 10 个串接 peaking biquad（RBJ Audio EQ Cookbook），31Hz–16kHz 倍频程分布，Q=1.41
-- 通过自定义 `RenderersFactory` 的 `buildAudioSink` 挂进音频链，
-  不是事后 attach，因此播放中途开调音台也立即生效
-- 系数与滤波状态分离，UI 线程换系数不加锁；音频线程每个 buffer 只读一次系数引用
-- 全 0dB 时走直通分支，不做无用运算
+## 在线流媒体账号
 
-### 拟物效果没有用模糊滤镜
+本版接入 **Subsonic REST API（含 Navidrome 兼容服务）**：
 
-Compose 的 `Modifier.shadow` 只能画单向外阴影，`BlurMaskFilter` 在硬件加速下失效。
-所以用三层拼出来：暗侧外阴影（`shadow` 带 `spotColor`，API 28+ 为有色阴影）
-+ 亮侧渐变描边（跨 API 稳定）+ 内凹构件改在四边内侧贴渐变条。
-代价是没有真正的模糊过渡，收益是任何机型上都不会「糊成一片」或直接失效。
+1. 底部进入「在线」。
+2. 填写服务器根地址，例如 `https://music.example.com`、用户名和密码。
+3. 登录后自动同步歌曲与服务器歌单；点任意歌曲即可用 Media3 在线播放。
 
-### 「交叉渐入」是淡出 + 淡入，不是双流叠加
+支持：token 认证、在线串流（默认原始音频流）、封面、服务器歌单、在线歌词读取、搜索、队列、收藏历史、均衡器和后台通知播放。
 
-真正的 crossfade 需要两个播放器实例同时出声，资源翻倍而在手机上听感差异极小。
-本项目用单播放器做音量斜坡，并在设置项副标题里如实写明「非双流叠加」。
+安全与边界：
 
-### Hi-Res 判定宁可漏标，不可虚标
+- 密码只用于登录时计算 Subsonic `token = md5(password + salt)`；本地仅保存 token 与 salt，不保存密码。
+- 私有服务器可运行在 HTTP 内网，因此 manifest 允许明文流量；公网强烈建议使用 HTTPS。
+- 歌单页面编辑的是 QI 本地歌单；服务器歌单在「在线」页为只读同步，不回写删除服务器内容。
+- 没有把歌曲下载到本机，也不绕过平台会员或 DRM。
 
-采样率 > 48kHz，或位深 ≥ 24bit，或码率 ≥ 2822kbps 才标 HR。
-参数拿不到时一律不标。位深只有 PCM 类格式能读到，有损格式只显示采样率。
-列表右侧：Hi-Res 显示「24bit/96kHz」这样的规格，普通曲目显示时长。
+### 为什么没有直接做 QQ 音乐 / 网易云 Cookie 登录
 
-### 歌词三级来源
+商业音乐平台的账号、曲库与会员播放权益受官方授权约束。网易云音乐有官方开放平台，移动应用或 IOT 能力需按开发者资质申请；QQ 音乐等也不能靠通用公开密码接口合法取得全曲流。抓 Cookie、模拟客户端或第三方「音源接口」容易失效，也有账号与版权问题，所以本版没有伪装成支持。若后续获得商业平台官方应用与播放 SDK 权限，可在现有播放器之上新增官方 SDK 音源适配层。
 
-1. 导入文件夹内的同名 `.lrc`（SAF 目录扫描时一并收集，离线最准）
-2. 联网 LRCLIB（默认关闭，需用户在设置里显式开启）
-3. 都没有就显示「尚无歌词」并提示做法
+## 测试
 
-Android 13+ 的 `READ_MEDIA_AUDIO` 不覆盖 `.lrc` 这类非音频文件，
-所以直接读 MediaStore 曲目的同目录歌词在 13+ 上拿不到；
-这也是保留「导入文件夹」这条通道的实际原因之一。
+```bash
+./gradlew testReleaseUnitTest assembleRelease
+```
 
-## 与草图的差异（有意为之）
-
-1. **强调色改成色相条**：草图是自由取色，但拟物界面靠同色系明暗关系撑立体感，
-   自由选高饱和色会当场破坏阴影关系。这里锁定低饱和，只放开色相。
-2. **加了进度条时间刻度**（0:35 / 4:12），草图没有，但没有时间读数不方便。
-3. **歌词行可点击跳转**，并在歌词页右上角加了返回封面的按钮——草图里点击歌词区域
-   只是翻回封面，会与「点歌词跳转」冲突，二者只能取更实用的那个。
-4. **歌单页签**呈现为「我喜欢的音乐 / 最近播放」，通过长按歌曲收藏。
-
-## 已知限制
-
-- 未在真机/模拟器上运行验证（本机构建环境无模拟器镜像、无连接设备），
-  逻辑正确性依编译期校验与静态审查保证；首次安装后建议先验证播放与均衡器。
-- 无损格式解码取决于设备：ExoPlayer 原生支持 FLAC/ALAC/WAV/MP3/AAC/OGG，
-  DSF/APE 需额外扩展，本项目未接入。
-- 歌单目前只支持收藏与最近播放，不支持自建歌单与拖拽排序。
+测试覆盖 LRC 多时间标签/偏移/二分定位、时长与 Hi-Res 判定、均衡器开关旁通和 PCM 实际处理。
